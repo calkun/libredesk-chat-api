@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"libredesk-chat-api/internal/clients"
 	"libredesk-chat-api/internal/services/api/handler"
 	"libredesk-chat-api/internal/services/api/middleware"
 	"libredesk-chat-api/internal/services/api/repository"
@@ -29,6 +30,8 @@ type Deps struct {
 	Port                     string
 	DB                       *pgxpool.Pool
 	SuperTokensConnectionURI string
+	// Libredesk is nil when no inbox is configured; chat then answers 503.
+	Libredesk *clients.LibredeskClient
 }
 
 type Service struct {
@@ -59,10 +62,12 @@ func New(deps Deps) (*Service, error) {
 	})
 
 	userRepo := repository.NewUserRepository(deps.DB)
+	chatService := service.NewChatService(deps.Libredesk, userRepo)
 	authService := service.NewAuthService(userRepo, deps.Logger)
 	router.RegisterV1Routes(app, router.Handlers{
 		Auth: handler.NewAuthHandler(authService, deps.Logger),
 		User: handler.NewUserHandler(userRepo, deps.Logger),
+		Chat: handler.NewChatHandler(chatService, deps.Logger),
 	}, middleware.NewAuthMiddleware(authService, deps.Logger))
 
 	return &Service{

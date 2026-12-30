@@ -13,6 +13,7 @@ const BasePath = "/api/v1"
 type Handlers struct {
 	Auth *handler.AuthHandler
 	User *handler.UserHandler
+	Chat *handler.ChatHandler
 }
 
 func RegisterV1Routes(app *fiber.App, handlers Handlers, auth *middleware.AuthMiddleware) {
@@ -25,4 +26,7 @@ func RegisterV1Routes(app *fiber.App, handlers Handlers, auth *middleware.AuthMi
 	authRoute.Post("/logout", auth.VerifySession, handlers.Auth.Logout)
 
 	apiRoute.Get("/user/profile", auth.VerifySession, handlers.User.Profile)
+
+	apiRoute.Get("/chat/messages", auth.VerifySession, handlers.Chat.ListMessages)
+	apiRoute.Post("/chat/messages", auth.VerifySession, handlers.Chat.SendMessage)
 }

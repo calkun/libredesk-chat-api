@@ -8,6 +8,7 @@ import (
 	"syscall"
 
 	"libredesk-chat-api/internal/app"
+	"libredesk-chat-api/internal/clients"
 	"libredesk-chat-api/internal/services/api"
 
 	"github.com/spf13/cobra"
@@ -35,7 +36,13 @@ var apiStartCmd = &cobra.Command{
 		}
 		defer deps.DB.Close()
 
-		if !appCfg.LibredeskConfigured() {
+		var libredesk *clients.LibredeskClient
+		if appCfg.LibredeskConfigured() {
+			libredesk, err = clients.NewLibredeskClient(appCfg.LibredeskURL, appCfg.LibredeskInboxID, appCfg.LibredeskInboxSecret, nil)
+			if err != nil {
+				return fmt.Errorf("init libredesk client: %w", err)
+			}
+		} else {
 			deps.Logger.Warn("LIBREDESK_INBOX_ID or LIBREDESK_INBOX_SECRET is not set; chat is unavailable")
 		}
 
@@ -44,6 +51,7 @@ var apiStartCmd = &cobra.Command{
 			Port:                     appCfg.APIPort,
 			DB:                       deps.DB,
 			SuperTokensConnectionURI: appCfg.SuperTokensConnectionURI,
+			Libredesk:                libredesk,
 		})
 		if err != nil {
 			return fmt.Errorf("init api service: %w", err)
