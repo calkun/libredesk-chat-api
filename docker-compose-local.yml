@@ -1,0 +1,55 @@
+name: libredesk-chat-api-local
+
+services:
+  db:
+    image: postgres:16.16-alpine
+    container_name: libredesk-chat-db-local
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - default
+
+  auth:
+    image: supertokens/supertokens-postgresql:12.6.0
+    container_name: libredesk-chat-auth-local
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      POSTGRESQL_HOST: db
+      POSTGRESQL_PORT: 5432
+      POSTGRESQL_USER: ${POSTGRES_USER}
+      POSTGRESQL_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRESQL_DATABASE_NAME: ${POSTGRES_DB}
+      # Created by the first migration, so migrate before starting this service.
+      POSTGRESQL_TABLE_SCHEMA: auth
+    ports:
+      - "127.0.0.1:3568:3567"
+    healthcheck:
+      test: >
+        bash -c 'exec 3<>/dev/tcp/127.0.0.1/3567 && echo -e "GET /hello HTTP/1.1\r\nhost: 127.0.0.1:3567\r\nConnection: close\r\n\r\n" >&3 && cat <&3 | grep "Hello"'
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks:
+      - default
+
+volumes:
+  db_data:
+
+networks:
+  default:
+    name: libredesk-chat-net-local
