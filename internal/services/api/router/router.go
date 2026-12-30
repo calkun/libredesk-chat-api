@@ -11,9 +11,10 @@ const BasePath = "/api/v1"
 
 // Handlers are the handlers behind the v1 routes.
 type Handlers struct {
-	Auth *handler.AuthHandler
-	User *handler.UserHandler
-	Chat *handler.ChatHandler
+	Auth      *handler.AuthHandler
+	User      *handler.UserHandler
+	Chat      *handler.ChatHandler
+	WebSocket *handler.WebSocketHandler
 }
 
 func RegisterV1Routes(app *fiber.App, handlers Handlers, auth *middleware.AuthMiddleware) {
@@ -29,4 +30,6 @@ func RegisterV1Routes(app *fiber.App, handlers Handlers, auth *middleware.AuthMi
 
 	apiRoute.Get("/chat/messages", auth.VerifySession, handlers.Chat.ListMessages)
 	apiRoute.Post("/chat/messages", auth.VerifySession, handlers.Chat.SendMessage)
+
+	apiRoute.Get("/ws", auth.VerifySession, handlers.WebSocket.Connect)
 }

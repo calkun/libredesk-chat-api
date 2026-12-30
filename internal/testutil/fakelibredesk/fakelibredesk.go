@@ -72,6 +72,7 @@ type Server struct {
 	rejectJoins   bool
 	silent        bool
 	pings         int
+	lastCreated   time.Time
 	requests      map[string]int
 }
 
@@ -209,7 +210,7 @@ func (s *Server) AgentReply(t testing.TB, externalUserID, content, text string, 
 	message := Message{
 		UUID: uuid.NewString(), ConversationUUID: target.uuid,
 		Content: content, TextContent: text, ContentType: "html",
-		CreatedAt:   time.Now().UTC(),
+		CreatedAt:   s.nextCreated(),
 		Author:      Author{Type: "agent", FirstName: "Agent", LastName: "Smith"},
 		Attachments: attachments,
 	}
@@ -226,6 +227,16 @@ func (s *Server) AgentReply(t testing.TB, externalUserID, content, text string, 
 		receiver.write("new_message", message)
 	}
 	return message
+}
+
+// nextCreated never repeats a time, which the coarse Windows clock would.
+func (s *Server) nextCreated() time.Time {
+	now := time.Now().UTC()
+	if !now.After(s.lastCreated) {
+		now = s.lastCreated.Add(time.Microsecond)
+	}
+	s.lastCreated = now
+	return now
 }
 
 func (s *Server) newest(owner string) *conversation {
@@ -346,7 +357,7 @@ func (s *Server) store(target *conversation, r *http.Request) Message {
 	message := Message{
 		UUID: uuid.NewString(), ConversationUUID: target.uuid,
 		Content: req.Message, TextContent: req.Message, ContentType: "text",
-		CreatedAt:   time.Now().UTC(),
+		CreatedAt:   s.nextCreated(),
 		Author:      Author{Type: "contact", FirstName: s.names[target.owner]},
 		Attachments: []any{},
 	}

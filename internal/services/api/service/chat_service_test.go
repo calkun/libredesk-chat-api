@@ -14,6 +14,8 @@ import (
 	"libredesk-chat-api/internal/services/api/repository"
 	"libredesk-chat-api/internal/services/api/types"
 	"libredesk-chat-api/internal/testutil/fakelibredesk"
+
+	"go.uber.org/zap"
 )
 
 // memoryUsers holds customers 1 and 2.
@@ -35,7 +37,7 @@ func newChatTest(t *testing.T) (*ChatService, *fakelibredesk.Server) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return NewChatService(client, memoryUsers{}), fake
+	return NewChatService(client, memoryUsers{}, zap.NewNop()), fake
 }
 
 func mustSend(t *testing.T, chat *ChatService, userID int64, text string) types.ChatMessage {
@@ -89,7 +91,7 @@ func TestChatConversation(t *testing.T) {
 func TestChatFindsConversationAfterRestart(t *testing.T) {
 	chat, fake := newChatTest(t)
 	mustSend(t, chat, 1, "Before")
-	restarted := NewChatService(chat.libredesk, memoryUsers{})
+	restarted := NewChatService(chat.libredesk, memoryUsers{}, zap.NewNop())
 	mustSend(t, restarted, 1, "After")
 	if got := mustTexts(t, restarted, 1); got != "customer:Before|customer:After" || fake.ConversationCount() != 1 {
 		t.Errorf("history = %s in %d conversations", got, fake.ConversationCount())
@@ -215,7 +217,7 @@ func TestChatCustomersAreSeparate(t *testing.T) {
 }
 
 func TestChatUnavailable(t *testing.T) {
-	chat := NewChatService(nil, memoryUsers{})
+	chat := NewChatService(nil, memoryUsers{}, zap.NewNop())
 	if _, err := chat.Messages(t.Context(), 1); !errors.Is(err, ErrChatUnavailable) {
 		t.Errorf("Messages error = %v", err)
 	}

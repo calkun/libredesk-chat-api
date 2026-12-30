@@ -1,0 +1,366 @@
+basePath: /api/v1
+definitions:
+  types.ChatMessage:
+    properties:
+      author_name:
+        type: string
+      created_at:
+        type: string
+      from:
+        enum:
+        - customer
+        - agent
+        type: string
+      id:
+        type: string
+      text:
+        type: string
+    type: object
+  types.ChatMessageResponse:
+    properties:
+      message:
+        $ref: '#/definitions/types.ChatMessage'
+    type: object
+  types.ChatMessagesResponse:
+    properties:
+      messages:
+        items:
+          $ref: '#/definitions/types.ChatMessage'
+        type: array
+    type: object
+  types.ErrorResponse:
+    properties:
+      error_code:
+        description: ErrorCode is a machine readable code identifying the error.
+        type: string
+      message:
+        description: Message is a human readable description of the error.
+        type: string
+      status_code:
+        description: StatusCode is the HTTP status code of the response.
+        type: integer
+    type: object
+  types.LoginRequest:
+    properties:
+      email:
+        type: string
+      password:
+        type: string
+    type: object
+  types.RegisterRequest:
+    properties:
+      email:
+        type: string
+      name:
+        type: string
+      password:
+        type: string
+    type: object
+  types.SendChatMessageRequest:
+    properties:
+      text:
+        type: string
+    type: object
+  types.SuccessResponse:
+    properties:
+      data:
+        description: Data is the payload returned by the endpoint, if any.
+      message:
+        description: Message is a human readable description of the outcome.
+        type: string
+      status_code:
+        description: StatusCode is the HTTP status code of the response.
+        type: integer
+    type: object
+  types.User:
+    properties:
+      email:
+        type: string
+      id:
+        type: integer
+      name:
+        type: string
+    type: object
+  types.UserResponse:
+    properties:
+      user:
+        $ref: '#/definitions/types.User'
+    type: object
+info:
+  contact: {}
+  description: Accounts and chat for the Libredesk trial app.
+  title: Libredesk Chat API
+  version: "1.0"
+paths:
+  /auth/login:
+    post:
+      consumes:
+      - application/json
+      description: Returns session tokens in the St-Access-Token and St-Refresh-Token
+        response headers.
+      parameters:
+      - description: Login payload
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/types.LoginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/types.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/types.UserResponse'
+              type: object
+        "400":
+          description: 'invalid_request_body: missing or malformed fields'
+          schema:
+            $ref: '#/definitions/types.ErrorResponse'
+        "401":
+          description: 'invalid_credentials: email or password is incorrect'
+          schema:
+            $ref: '#/definitions/types.ErrorResponse'
+        "500":
+          description: 'internal_server_error: login failed unexpectedly'
+          schema:
+            $ref: '#/definitions/types.ErrorResponse'
+      summary: Login
+      tags:
+      - Auth
+  /auth/logout:
+    post:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/types.SuccessResponse'
+        "401":
+          description: 'unauthorized: access token is missing, invalid or expired'
+          schema:
+            $ref: '#/definitions/types.ErrorResponse'
+        "500":
+          description: 'internal_server_error: logout failed unexpectedly'
+          schema:
+            $ref: '#/definitions/types.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: Logout
+      tags:
+      - Auth
+  /auth/refresh:
+    post:
+      description: Send the refresh token as the bearer token. New tokens are returned
+        in the response headers; St-Refresh-Token may be missing, in which case keep
+        the old one.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/types.SuccessResponse'
+        "401":
+          description: 'invalid_session: refresh token is missing, invalid or expired'
+          schema:
+            $ref: '#/definitions/types.ErrorResponse'
+        "500":
+          description: 'internal_server_error: the session could not be checked'
+          schema:
+            $ref: '#/definitions/types.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: Refresh session
+      tags:
+      - Auth
+  /auth/register:
+    post:
+      consumes:
+      - application/json
+      description: Creates an account and returns session tokens in the St-Access-Token
+        and St-Refresh-Token response headers. Passwords must be 8 to 99 characters
+        with at least one letter and one number.
+      parameters:
+      - description: Registration payload
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/types.RegisterRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/types.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/types.UserResponse'
+              type: object
+        "400":
+          description: 'invalid_request_body: missing or malformed fields; invalid_email_format:
+            email is not valid; invalid_password: password violates policy'
+          schema:
+            $ref: '#/definitions/types.ErrorResponse'
+        "409":
+          description: 'email_already_registered: email is in use'
+          schema:
+            $ref: '#/definitions/types.ErrorResponse'
+        "500":
+          description: 'internal_server_error: registration failed unexpectedly'
+          schema:
+            $ref: '#/definitions/types.ErrorResponse'
+      summary: Register
+      tags:
+      - Auth
+  /chat/messages:
+    get:
+      description: The last 400 messages, oldest first. Empty when the customer has
+        not chatted yet.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/types.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/types.ChatMessagesResponse'
+              type: object
+        "401":
+          description: 'unauthorized: access token is missing, invalid or expired'
+          schema:
+            $ref: '#/definitions/types.ErrorResponse'
+        "500":
+          description: 'internal_server_error: unexpected failure'
+          schema:
+            $ref: '#/definitions/types.ErrorResponse'
+        "502":
+          description: 'chat_upstream_error: Libredesk failed or timed out'
+          schema:
+            $ref: '#/definitions/types.ErrorResponse'
+        "503":
+          description: 'chat_unavailable: no Libredesk inbox is configured'
+          schema:
+            $ref: '#/definitions/types.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: List chat messages
+      tags:
+      - Chat
+    post:
+      consumes:
+      - application/json
+      description: The first message starts the conversation. After chat_upstream_error
+        the message may still have arrived, so do not resend automatically.
+      parameters:
+      - description: Message, at most 10,000 bytes
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/types.SendChatMessageRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/types.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/types.ChatMessageResponse'
+              type: object
+        "400":
+          description: 'invalid_request_body: text is missing, blank or too long'
+          schema:
+            $ref: '#/definitions/types.ErrorResponse'
+        "401":
+          description: 'unauthorized: access token is missing, invalid or expired'
+          schema:
+            $ref: '#/definitions/types.ErrorResponse'
+        "500":
+          description: 'internal_server_error: unexpected failure'
+          schema:
+            $ref: '#/definitions/types.ErrorResponse'
+        "502":
+          description: 'chat_upstream_error: Libredesk failed or timed out'
+          schema:
+            $ref: '#/definitions/types.ErrorResponse'
+        "503":
+          description: 'chat_unavailable: no Libredesk inbox is configured'
+          schema:
+            $ref: '#/definitions/types.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: Send chat message
+      tags:
+      - Chat
+  /user/profile:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/types.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/types.UserResponse'
+              type: object
+        "401":
+          description: 'unauthorized: access token is missing, invalid or expired'
+          schema:
+            $ref: '#/definitions/types.ErrorResponse'
+        "500":
+          description: 'internal_server_error: profile lookup failed'
+          schema:
+            $ref: '#/definitions/types.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: Get profile
+      tags:
+      - User
+  /ws:
+    get:
+      description: Send {"action":"subscribe","topic":"chat-messages"}. Events carry
+        data.refresh (load history now), data.live=false (Libredesk was lost) or data.message.
+        An error with the message chat_unavailable means no inbox is configured.
+      responses:
+        "101":
+          description: Switching Protocols
+          schema:
+            type: string
+        "401":
+          description: 'unauthorized: access token is missing, invalid or expired'
+          schema:
+            $ref: '#/definitions/types.ErrorResponse'
+        "426":
+          description: 'request_failed: not a WebSocket request'
+          schema:
+            $ref: '#/definitions/types.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: Live chat WebSocket
+      tags:
+      - WebSocket
+securityDefinitions:
+  Bearer:
+    description: The access token with the `Bearer ` prefix.
+    in: header
+    name: Authorization
+    type: apiKey
+swagger: "2.0"

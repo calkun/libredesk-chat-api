@@ -38,6 +38,7 @@ type Service struct {
 	deps       Deps
 	app        *fiber.App
 	listenAddr string
+	webSocket  *handler.WebSocketHandler
 
 	shutdownOnce sync.Once
 	shutdownErr  error
@@ -62,17 +63,20 @@ func New(deps Deps) (*Service, error) {
 	})
 
 	userRepo := repository.NewUserRepository(deps.DB)
-	chatService := service.NewChatService(deps.Libredesk, userRepo)
+	chatService := service.NewChatService(deps.Libredesk, userRepo, deps.Logger)
+	webSocketHandler := handler.NewWebSocketHandler(chatService, deps.Logger)
 	authService := service.NewAuthService(userRepo, deps.Logger)
 	router.RegisterV1Routes(app, router.Handlers{
-		Auth: handler.NewAuthHandler(authService, deps.Logger),
-		User: handler.NewUserHandler(userRepo, deps.Logger),
-		Chat: handler.NewChatHandler(chatService, deps.Logger),
+		Auth:      handler.NewAuthHandler(authService, deps.Logger),
+		User:      handler.NewUserHandler(userRepo, deps.Logger),
+		Chat:      handler.NewChatHandler(chatService, deps.Logger),
+		WebSocket: webSocketHandler,
 	}, middleware.NewAuthMiddleware(authService, deps.Logger))
 
 	return &Service{
-		deps: deps,
-		app:  app,
+		deps:      deps,
+		app:       app,
+		webSocket: webSocketHandler,
 		// Loopback only: the emulator reaches it through 10.0.2.2.
 		listenAddr: net.JoinHostPort("127.0.0.1", deps.Port),
 	}, nil
@@ -119,7 +123,10 @@ func (s *Service) Stop(ctx context.Context) error {
 
 func (s *Service) shutdown(ctx context.Context) error {
 	s.shutdownOnce.Do(func() {
+		// Live connections would otherwise keep the server open.
+		s.webSocket.Stop()
 		s.shutdownErr = s.app.ShutdownWithContext(ctx)
+		s.webSocket.Wait()
 	})
 
 	return s.shutdownErr

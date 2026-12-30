@@ -150,12 +150,15 @@ func TestAccountLifecycle(t *testing.T) {
 	}
 	expect(t, call(t, svc, "GET", "/user/profile", refreshed.AccessToken, nil), http.StatusOK, "")
 
+	expect(t, call(t, svc, "GET", "/ws", refreshed.AccessToken, nil), http.StatusUpgradeRequired, "request_failed")
+
 	loggedOut := call(t, svc, "POST", "/auth/logout", refreshed.AccessToken, nil)
 	expect(t, loggedOut, http.StatusOK, "")
 	for name, token := range map[string]string{"first": registered.AccessToken, "refreshed": refreshed.AccessToken} {
 		if got := call(t, svc, "GET", "/user/profile", token, nil); got.Status != http.StatusUnauthorized {
 			t.Errorf("%s access token still works after logout: %d", name, got.Status)
 		}
+		expect(t, call(t, svc, "GET", "/ws", token, nil), http.StatusUnauthorized, "unauthorized")
 	}
 	expect(t, call(t, svc, "POST", "/auth/refresh", refreshed.RefreshToken, nil), http.StatusUnauthorized, "invalid_session")
 

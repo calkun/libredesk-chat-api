@@ -10,6 +10,8 @@ import (
 
 	"libredesk-chat-api/internal/clients"
 	"libredesk-chat-api/internal/services/api/types"
+
+	"go.uber.org/zap"
 )
 
 // chatTimeout bounds one request from the app, however many calls to Libredesk
@@ -29,7 +31,9 @@ var (
 type ChatService struct {
 	libredesk *clients.LibredeskClient
 	users     UserStore
+	logger    *zap.Logger
 	timeout   time.Duration
+	relay     relayTiming
 
 	mu sync.Mutex
 	// accounts grows with the number of customers seen since the start, which
@@ -65,8 +69,15 @@ func (g gate) leave() { <-g }
 
 // NewChatService accepts a nil client, in which case every call returns
 // ErrChatUnavailable.
-func NewChatService(libredesk *clients.LibredeskClient, users UserStore) *ChatService {
-	return &ChatService{libredesk: libredesk, users: users, timeout: chatTimeout, accounts: map[int64]*chatAccount{}}
+func NewChatService(libredesk *clients.LibredeskClient, users UserStore, logger *zap.Logger) *ChatService {
+	return &ChatService{
+		libredesk: libredesk,
+		users:     users,
+		logger:    logger,
+		timeout:   chatTimeout,
+		relay:     defaultRelayTiming,
+		accounts:  map[int64]*chatAccount{},
+	}
 }
 
 // Messages returns the customer's history, oldest first, and an empty list when
