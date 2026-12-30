@@ -29,18 +29,21 @@ var apiStartCmd = &cobra.Command{
 		defer stop()
 
 		appCfg := app.LoadConfig(logLevel, environment)
-		deps, err := app.Bootstrap(appCfg)
+		deps, err := app.Bootstrap(ctx, appCfg)
 		if err != nil {
 			return fmt.Errorf("bootstrap app: %w", err)
 		}
+		defer deps.DB.Close()
 
 		if !appCfg.LibredeskConfigured() {
 			deps.Logger.Warn("LIBREDESK_INBOX_ID or LIBREDESK_INBOX_SECRET is not set; chat is unavailable")
 		}
 
 		svc, err := api.New(api.Deps{
-			Logger: deps.Logger,
-			Port:   appCfg.APIPort,
+			Logger:                   deps.Logger,
+			Port:                     appCfg.APIPort,
+			DB:                       deps.DB,
+			SuperTokensConnectionURI: appCfg.SuperTokensConnectionURI,
 		})
 		if err != nil {
 			return fmt.Errorf("init api service: %w", err)

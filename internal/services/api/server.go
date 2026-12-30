@@ -8,18 +8,27 @@ import (
 	"sync"
 	"time"
 
+	"libredesk-chat-api/internal/services/api/handler"
+	"libredesk-chat-api/internal/services/api/middleware"
+	"libredesk-chat-api/internal/services/api/repository"
+	"libredesk-chat-api/internal/services/api/router"
+	"libredesk-chat-api/internal/services/api/service"
 	"libredesk-chat-api/internal/services/api/utils"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/recover"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/supertokens/supertokens-golang/supertokens"
 	"go.uber.org/zap"
 )
 
 const shutdownTimeout = 30 * time.Second
 
 type Deps struct {
-	Logger *zap.Logger
-	Port   string
+	Logger                   *zap.Logger
+	Port                     string
+	DB                       *pgxpool.Pool
+	SuperTokensConnectionURI string
 }
 
 type Service struct {
@@ -35,6 +44,12 @@ func New(deps Deps) (*Service, error) {
 	if deps.Logger == nil {
 		return nil, errors.New("logger is required")
 	}
+	if deps.DB == nil {
+		return nil, errors.New("database pool is required")
+	}
+	if err := supertokens.Init(superTokensConfig(deps.SuperTokensConnectionURI)); err != nil {
+		return nil, fmt.Errorf("initialize supertokens: %w", err)
+	}
 
 	app := fiber.New(fiber.Config{ErrorHandler: errorHandler(deps.Logger)})
 	app.Use(recover.New())
@@ -42,6 +57,13 @@ func New(deps Deps) (*Service, error) {
 	app.Get("/health", func(c fiber.Ctx) error {
 		return c.SendStatus(fiber.StatusOK)
 	})
+
+	userRepo := repository.NewUserRepository(deps.DB)
+	authService := service.NewAuthService(userRepo, deps.Logger)
+	router.RegisterV1Routes(app, router.Handlers{
+		Auth: handler.NewAuthHandler(authService, deps.Logger),
+		User: handler.NewUserHandler(userRepo, deps.Logger),
+	}, middleware.NewAuthMiddleware(authService, deps.Logger))
 
 	return &Service{
 		deps: deps,
